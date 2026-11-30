@@ -62,6 +62,9 @@ def msg(key, **kwargs):
 
 # Toleranzen der Kanten-Verkettung (Koordinaten hier in cm):
 JOIN_DIST2_TOL_CM2 = 1e-12  # quadrierter Abstand fuer "Punkte identisch"
+# Kante kuerzer als 0,001 mm in der Projektion = Punkt (liegt unter der
+# Ausgabe-Aufloesung von 4 Nachkommastellen in mm)
+DEGENERATE_DIST2_TOL_CM2 = 1e-8
 
 # Achsen-Abbildung je Ansicht: (u, v, d) als (Achsenindex, Vorzeichen).
 # u = SVG-x (nach rechts), v = SVG-y (nach oben, Builder spiegelt),
@@ -298,6 +301,12 @@ def _dist2(a, b):
     return dx * dx + dy * dy
 
 
+def _is_degenerate(segment):
+    """True, wenn alle Punkte der Kante (projiziert) praktisch zusammenfallen."""
+    first = segment[0]
+    return all(_dist2(first, p) < DEGENERATE_DIST2_TOL_CM2 for p in segment)
+
+
 def loop_points(loop, u_axis, v_axis):
     """Kanten eines Loops zu einem geschlossenen Polygon verketten.
 
@@ -321,6 +330,14 @@ def loop_points(loop, u_axis, v_axis):
         segments.append(segment)
     if not segments:
         return []
+    # Kanten, die in der Projektion zu einem Punkt schrumpfen (Mikro-Kanten,
+    # Kanten in Blickrichtung), tragen nichts zum Umriss bei. Bei der
+    # Verkettung verlieren sie aber den Gleichstand gegen die echte
+    # Folgekante, bleiben uebrig und wuerden zuletzt angehaengt — das gab
+    # einen Strich quer durchs Bild (Starship Catch 15, Koerper412).
+    proper = [s for s in segments if not _is_degenerate(s)]
+    if proper:
+        segments = proper
 
     points = list(segments.pop(0))
     while segments:
