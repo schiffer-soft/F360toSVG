@@ -320,7 +320,40 @@ def _collect_shapes(data: dict) -> list[tuple]:
             shapes.append(((depth, depth), "decal", decal))
     except (KeyError, TypeError) as exc:
         raise ValueError(t("err.data_incomplete", error=exc)) from exc
-    return sorted(shapes, key=lambda shape: shape[0])
+    return sorted(shapes, key=_draw_order_key)
+
+
+# Tiefen gelten bis auf diese Stellenzahl (mm) als gleich — Rundungsrauschen
+# aus der Extraktion soll die Reihenfolge nicht bestimmen
+DEPTH_TIE_DECIMALS = 4
+
+
+def _outline_area(loops: list) -> float:
+    """Flaeche der groessten Kontur (= Aussenumriss), Shoelace in mm^2."""
+    largest = 0.0
+    for loop in loops:
+        points = loop.get("points") or []
+        doubled = sum(
+            x1 * y2 - x2 * y1
+            for (x1, y1), (x2, y2) in zip(points, points[1:] + points[:1])
+        )
+        largest = max(largest, abs(doubled) / 2.0)
+    return largest
+
+
+def _draw_order_key(shape: tuple) -> tuple:
+    """Hinten nach vorn; bei gleicher Tiefe die grosse Flaeche zuerst.
+
+    Koplanare Nachbarn (z. B. ein Koerper, der exakt das Loch eines
+    anderen fuellt) lagen sonst in der zufaelligen Reihenfolge der
+    Koerperliste — mal oben, mal unten. Der Naht-Stroke der oberen
+    Flaeche ragt aber 0,05 mm in die untere: Spiegelbilder sahen dadurch
+    unterschiedlich aus. Klein auf Gross ist eindeutig und laesst auch
+    Details, die auf einer gleich hohen Flaeche liegen, sichtbar.
+    """
+    (z_max, z_min), kind, payload = shape
+    area = _outline_area(payload[2]) if kind == "face" else 0.0
+    return (round(z_max, DEPTH_TIE_DECIMALS), round(z_min, DEPTH_TIE_DECIMALS), -area)
 
 
 def _decal_markup(decal: dict, index: int, min_x: float, max_y: float) -> tuple[str, str]:
