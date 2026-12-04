@@ -24,5 +24,8 @@ color_overrides.json
 # Lokales Testverzeichnis (EXE-Tests, Beispielbilder)
 test/
 
+# Werbematerial (Screenshots, Videos) — gross und kein Quellcode
+werbung/
+
 # Debug-Dumps
 faces.json
